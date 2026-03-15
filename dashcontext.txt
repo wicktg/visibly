@@ -1,0 +1,296 @@
+VISIBLY DASHBOARD — COMPLETE CONTEXT BREAKDOWN
+================================================
+Generated: 2026-03-15
+~1500 word technical reference for development context
+
+────────────────────────────────────────────────────────────────────────────────
+1. PROJECT PURPOSE
+────────────────────────────────────────────────────────────────────────────────
+Visibly is an AI-citation tracking and SEO optimization dashboard. It monitors
+how often a domain gets cited in LLM responses (ChatGPT, Claude, Perplexity,
+Gemini) and provides tools to improve AI-readiness: generating optimized files,
+scanning site health, submitting to fast-indexing protocols, and tracking
+competitor citation rank.
+
+Tech stack: Next.js 15 App Router, TypeScript, Supabase (Auth + Postgres),
+OpenRouter (LLM calls), inline React SVGs, inline styles throughout (no Tailwind,
+no CSS-modules — pure inline style objects).
+
+────────────────────────────────────────────────────────────────────────────────
+2. DIRECTORY LAYOUT
+────────────────────────────────────────────────────────────────────────────────
+src/
+  app/
+    dashboard/
+      layout.tsx        — thin wrapper, imports dashboard.css
+      page.tsx          — main orchestrator; mounts sidebar + active section
+    api/
+      domains/route.ts            — GET (list) + POST (analyze + create)
+      prompts/route.ts            — GET / POST / DELETE prompt rows
+      citation/
+        score/route.ts            — GET full citation score + history
+        run/route.ts              — POST trigger citation refresh
+        run-internal/route.ts     — internal handler (auth-key gated)
+      indexing/
+        files/route.ts            — GET generated files history
+        generate/route.ts         — POST generate llms.txt / robots / schema / sitemap
+        status/route.ts           — GET comprehensive site health scan
+        submit/route.ts           — POST submit to IndexNow / Brave / Wayback
+      webhooks/qstash/route.ts    — QStash webhook entry point
+    login/page.tsx     — email/password → supabase.auth.signInWithPassword
+    layout.tsx         — root layout
+  components/
+    dashboard/
+      DashboardSidebar.tsx
+      OverviewSection.tsx
+      PromptVolumeSection.tsx
+      CitationScoreSection.tsx
+      IndexingSection.tsx
+      SiteHealthSection.tsx
+      AddDomainModal.tsx
+  lib/
+    supabase/client.ts   — browser Supabase client (SSR-safe)
+    supabase/server.ts   — server Supabase client (cookie-managed)
+    domain-analyzer.ts   — HTML fetch + parse utilities
+    citation/
+      checks.ts          — runDomainHealthChecks()
+      probe.ts           — per-LLM citation probe
+      score.ts           — score calculation helpers
+    openrouter.ts        — openrouterChat() wrapper
+  middleware.ts          — Supabase session refresh + route protection
+
+────────────────────────────────────────────────────────────────────────────────
+3. DASHBOARD PAGE & ROUTING  (src/app/dashboard/page.tsx)
+────────────────────────────────────────────────────────────────────────────────
+Client component. Manages:
+  - activeSection: 'overview' | 'prompts' | 'citation' | 'indexing' | 'site-health'
+  - domains: DomainOption[] — fetched from GET /api/domains on mount
+  - activeDomainId: string | null — first domain selected automatically
+  - addDomainOpen: boolean — controls AddDomainModal
+
+Layout: fixed-height (100vh) flex row. Left: DashboardSidebar (220px). Right:
+column with 48px header + flex-fill content area. Each section component is
+conditionally rendered (not routed — SPA-style swap).
+
+Domain selection persists across section switches. Sections that depend on a
+domain receive domainId={activeDomainId} as a prop.
+
+────────────────────────────────────────────────────────────────────────────────
+4. SIDEBAR  (DashboardSidebar.tsx)
+────────────────────────────────────────────────────────────────────────────────
+220px white card. Nav items grouped into four sections:
+  General    → Overview (Home)
+  Content    → Prompt Volume
+  Visibility → Citation Score
+  Technical  → Indexing, Site Health
+
+Domain switcher dropdown at top (globe icon). Clicking opens a list of user
+domains; "Add domain" triggers onAddDomain callback. Profile menu at bottom
+with Upgrade + Settings entries. Both dropdowns close on outside click.
+
+Props: activeSection, onSectionChange, domains, activeDomainId, onDomainChange,
+onAddDomain.
+
+────────────────────────────────────────────────────────────────────────────────
+5. ADD DOMAIN MODAL  (AddDomainModal.tsx)
+────────────────────────────────────────────────────────────────────────────────
+Three-step flow:
+  input → review → done
+
+Step 1 (input): User types domain → "Analyze Domain" → POST /api/domains.
+  Server fetches homepage HTML, extracts title/meta/OG/body, calls GPT-4o-mini
+  to generate brand_name + 15 niche-aware prompts (5-12 words, buyer-intent,
+  no brand name, action-oriented).
+
+Step 2 (review): Editable prompt list. Add / remove / inline-edit. "Save" →
+  POST /api/prompts with the full prompt array.
+
+Step 3 (done): Success confirmation, auto-closes after 1.8 seconds. Callback
+  onDomainAdded(domainId) triggers domain list refresh in parent.
+
+────────────────────────────────────────────────────────────────────────────────
+6. OVERVIEW SECTION  (OverviewSection.tsx)
+────────────────────────────────────────────────────────────────────────────────
+Static / demo data. Four summary cards:
+  - Citation Score: 67/100, +4 this week, mini SVG sparkline
+  - Competitors Ahead: ranked list (#1 Buffer, etc.), user at #5
+  - Prompts You Own: 3 / 47, percentage bar
+  - Visibility Coverage: 4/9 fixes done, checklist of technical items
+
+No API calls. Used as an always-visible landing view before domain data loads.
+
+────────────────────────────────────────────────────────────────────────────────
+7. PROMPT VOLUME SECTION  (PromptVolumeSection.tsx)
+────────────────────────────────────────────────────────────────────────────────
+Demo data. Shows:
+  - Stats strip: Prompts You Own / Untapped Opportunities / Competitor Owned
+  - Filterable table: All | You Own | Untapped | Competitors Own | Trending | High Demand
+    Columns: Prompt | Demand | Trend | Competition | You Own
+    Expandable rows: actual query fired, AI response excerpt, who owns it, your gap, "Own This" CTA
+  - Trending strip: 3 cards with spike % (e.g., +67%)
+
+No API calls yet — placeholder for future prompt analytics backend.
+
+────────────────────────────────────────────────────────────────────────────────
+8. CITATION SCORE SECTION  (CitationScoreSection.tsx)
+────────────────────────────────────────────────────────────────────────────────
+Fetches from GET /api/citation/score?domain_id=.
+
+ScoreData shape:
+  score, delta, breakdown{chatgpt,perplexity,claude,gemini},
+  total_prompts, history[{week_start,score}], issues[{dot,text,pts}],
+  prompts[{id,text,llms:{[llm]:{position,raw_response}}}],
+  last_checked, next_refresh
+
+UI panels:
+  1. Top score card — AnimatedScore (count-up), delta badge, hatch progress bar
+  2. LLM breakdown — 4 cards, checkmark if >=50% cited
+  3. Score history graph — period filter 1d/7d/30d/90d, SVG path with gradient
+  4. Issues panel — health problems ranked by impact pts
+  5. Prompt table — each row shows LLM citation icons per model
+  6. "Add prompt" inline row
+  7. Last checked / next refresh timestamps + Force Refresh button
+  8. Full Response Modal — renders raw LLM markdown via custom inline parser
+     (handles **bold**, *italic*, `code`, tables, bullet lists, code blocks)
+
+POST /api/citation/run triggers a full refresh (max 300s timeout).
+POST/DELETE /api/prompts to manage prompt rows.
+
+────────────────────────────────────────────────────────────────────────────────
+9. INDEXING SECTION  (IndexingSection.tsx)
+────────────────────────────────────────────────────────────────────────────────
+Split into two logical groups:
+
+  A. Fast Indexing Suite (4 white dashboard cards)
+     - IndexNow (Ping + Bing): POST /api/indexing/submit {service:'indexnow'}
+     - Brave Search: POST /api/indexing/submit {service:'brave'}
+     - Wayback Machine: POST /api/indexing/submit {service:'wayback'}
+     - Submit All: POST /api/indexing/submit {service:'all'}
+     Each card: black monochrome icon, service name, description, button.
+     No PRODUCTION badge. No hover shadows. No colorful strokes.
+     Submission results appear in a log table below (doodle check/cross icons,
+     service name, endpoint hostname, gray timestamp badge).
+
+  B. File Generator (4 cards)
+     - llms.txt, robots.txt, schema.json, sitemap.xml
+     Each card: Generate / Regenerate button, View/Hide toggle, copy + download.
+     Expand reveals file content preview with line-by-line display.
+     POST /api/indexing/generate {domain_id, file_type}
+
+  C. File History
+     Table of all previously generated files with type, filename, timestamp,
+     and status (active / superseded).
+
+────────────────────────────────────────────────────────────────────────────────
+10. SITE HEALTH SECTION  (SiteHealthSection.tsx)
+────────────────────────────────────────────────────────────────────────────────
+The most complex component (~650 lines). Fetches GET /api/indexing/status.
+
+StatusData: domain, brand_name, sitemap{url,page_count,last_modified},
+  llms_txt{exists,url}, robots_txt{exists,content},
+  robots_crawlers{[botName]:'allowed'|'blocked'|'unknown'},
+  indexed_pages[{url,lastmod,status}]
+
+Scoring (0–100):
+  Crawler Access (25%): allowed bots / 8 total bots
+  Entity Health  (20%): llms.txt + robots.txt present
+  Freshness      (20%): sitemap present + recent pages
+  Content Signal (20%): llms.txt signal strength
+  Clutter Ratio  (15%): fixed at 87% in current impl
+
+scoreColor(pct): ≥70 → #16a34a (green), ≥40 → #d97706 (amber), <40 → #dc2626 (red)
+
+Design system (M palette):
+  ink:#111827, dark:#374151, mid:#6b7280, muted:#9ca3af,
+  line:#e5e7eb, soft:#f3f4f6, paper:#f9fafb, white:#ffffff
+
+Key sub-components (all inline):
+  Doodle — 6 hand-drawn SVG icons (check, cross, dash, bang, warn, resolved)
+    All accept (sz=13, color=default). strokeWidth="2.8", strokeLinecap="round",
+    imperfect bezier curves — Excalidraw aesthetic.
+  StatusPill — colored pill using PILL_COLORS lookup:
+    allowed: green (#16a34a / #f0fdf4 / #bbf7d0)
+    blocked: red   (#dc2626 / #fff7f7 / #fecaca)
+    unknown: amber (#d97706 / #fffbeb / #fef08a)
+  SeverityMark — icon by severity:
+    critical   → red   Doodle.bang
+    warning    → amber Doodle.warn
+    attention  → amber circle outline
+    fixed      → green Doodle.resolved
+  AnimatedScore — count-up animation on mount, color = scoreColor(target)
+  ScoreBar — doodle-hatched fill via CSS repeating-linear-gradient(42deg, ...)
+    color-coded by score tier. borderRight: 2px solid color.
+  ClutterBar — plain solid fill (no hatching), flex:1, maxWidth:220, minWidth:80
+
+UI panels:
+  1. Overall score card: animated score, status label, rescan button, legend
+     Legend: OK(green check) / Warning(amber warn) / Issue(red bang)
+  2. 5 metric cards: Crawler Access, Entity Health, Freshness, Content Signal,
+     Clutter Ratio — each shows mini score bar, value, clickable to expand
+  3. Error log: filterable by severity, Fix→ button per row (no hover shadow)
+  4. Accordion sections (5):
+     a. Crawler Access Matrix — 8 bots grid with StatusPills
+        Bots: GPTBot, ClaudeBot, PerplexityBot, Google-Extended,
+              ChatGPT-User, anthropic-ai, cohere-ai, ia_archiver
+     b. Entity Health Check — Wikidata/Wikipedia/Common Crawl presence,
+        cross-platform links (colored pills), brand signals
+     c. Content Signal Audit — indexed_pages list, quality assessment per URL
+        Handles empty array explicitly (not via ?? fallback)
+     d. Freshness & Decay Monitor — last update, sitemap stats, IndexNow trigger
+     e. Clutter Analysis — % breakdown bars (content/nav/footer/ads/cookies)
+        Plain solid black bars, no hatching.
+  5. Fix Panel: side-slide overlay, shows issue + "What will change" preview +
+     impact pts estimate → calls POST /api/indexing/generate → marks as fixed
+
+Accordion implementation: no overflow:hidden (avoids clipping card shadows).
+borderTop divider between button and content instead.
+
+────────────────────────────────────────────────────────────────────────────────
+11. API ROUTES — QUICK REFERENCE
+────────────────────────────────────────────────────────────────────────────────
+GET  /api/domains                → {domains:[{id,domain,brand_name,created_at}]}
+POST /api/domains                → analyze domain, generate prompts, insert row
+GET  /api/prompts?domain_id=     → {prompts:[{id,text,is_active,created_at}]}
+POST /api/prompts                → insert prompts array
+DEL  /api/prompts                → soft-delete (is_active=false)
+GET  /api/citation/score?domain_id= → full ScoreData
+POST /api/citation/run           → trigger refresh (300s max)
+GET  /api/indexing/status?domain_id= → StatusData (live HTTP fetch)
+POST /api/indexing/generate      → {domain_id, file_type} → content+filename
+GET  /api/indexing/files?domain_id=  → {files:[...]}
+POST /api/indexing/submit        → {domain_id, service} → {results:[...]}
+
+IndexNow key: process.env.INDEXNOW_KEY ?? 'visibly-indexnow-key'
+File generation models: gemini-3.1-flash-lite-preview (via OpenRouter) for
+  llms.txt and schema.json. robots.txt is static template. sitemap derived
+  from existing URLs or AI-generated from nav links.
+
+────────────────────────────────────────────────────────────────────────────────
+12. DATABASE SCHEMA (inferred from queries)
+────────────────────────────────────────────────────────────────────────────────
+domains          (id, user_id, domain, brand_name, created_at)
+prompts          (id, user_id, domain_id, text, is_active, created_at)
+citations        (id, prompt_id, domain_id, llm_name, position, raw_response, checked_at)
+citation_scores  (id, domain_id, score, week_start, breakdown jsonb, created_at)
+generated_files  (id, user_id, domain_id, file_type, filename, content, status, created_at)
+  status values: 'active' | 'superseded'
+
+All tables use Supabase RLS — rows scoped by user_id via auth.uid().
+
+────────────────────────────────────────────────────────────────────────────────
+13. STYLING CONVENTIONS
+────────────────────────────────────────────────────────────────────────────────
+- 100% inline styles (no Tailwind classes, no CSS modules except dashboard.css)
+- White card pattern: background:#fff, border:1px solid #e5e7eb, borderRadius:10,
+  padding:16-20px. No box-shadow on hover for any card or button.
+- Typography: fontSize 11-14px, fontWeight 400/500/600, color from M palette.
+- Buttons: borderRadius:6-8, padding:'5px 12px' or '6px 14px', cursor:'pointer'.
+  Primary: black fill (#111827 bg, white text). Secondary: white fill with border.
+- No color-coded backgrounds except StatusPill and SeverityMark.
+- All icons are inline React SVGs. No icon library dependency.
+- Hand-drawn (Doodle) icons: strokeWidth 2.8, strokeLinecap/joinRound,
+  imperfect bezier paths for organic feel.
+
+────────────────────────────────────────────────────────────────────────────────
+END OF CONTEXT DOCUMENT
+────────────────────────────────────────────────────────────────────────────────

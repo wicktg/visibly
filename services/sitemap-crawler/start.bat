@@ -1,0 +1,3 @@
+@echo off
+echo Starting Sitemap Crawler service on port 8789...
+py -3.12 -m uvicorn main:app --host 0.0.0.0 --port 8789 --reload

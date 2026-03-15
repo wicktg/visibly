@@ -1,0 +1,127 @@
+/* Hide scrollbar but keep scroll */
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Dashboard shell font */
+.db-shell {
+  font-family: Geist, "Geist Fallback", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Sidebar nav scrollable area */
+[data-sidebar="content"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  gap: 4px;
+  padding: 6px 0 8px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+[data-sidebar="content"]::-webkit-scrollbar { display: none; }
+
+[data-sidebar="group"] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  padding: 0 8px;
+  gap: 2px;
+}
+
+[data-sidebar="group-label"] {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding-inline: 6px;
+}
+
+[data-sidebar="menu"] {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  gap: 2px;
+}
+
+[data-sidebar="menu-item"] {
+  position: relative;
+}
+
+[data-sidebar="menu-button"] {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  overflow: hidden;
+  text-align: left;
+  outline: none;
+  height: 28px;
+  padding: 6px;
+  border-radius: 6px;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: #374151;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  text-decoration: none;
+}
+[data-sidebar="menu-button"]:hover {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+[data-sidebar="menu-button"]:active {
+  background-color: #e5e7eb;
+}
+[data-sidebar="menu-button"][data-active="true"] {
+  background-color: #f3f4f6;
+  font-weight: 500;
+  color: #111827;
+}
+[data-sidebar="menu-button"] svg {
+  width: 14px !important;
+  height: 14px !important;
+  flex-shrink: 0;
+  color: #9ca3af;
+}
+[data-sidebar="menu-button"][data-active="true"] svg {
+  color: #111827;
+}
+
+/* OpenMoji emoji icons in the sidebar */
+[data-sidebar="menu-button"] .moji-nav {
+  width: 15px !important;
+  height: 15px !important;
+  flex-shrink: 0;
+  opacity: 0.4;
+  transition: opacity 0.12s ease;
+}
+[data-sidebar="menu-button"]:hover .moji-nav,
+[data-sidebar="menu-button"][data-active="true"] .moji-nav {
+  opacity: 1;
+}
+[data-sidebar="menu-button"] .nav-label {
+  font-size: 13px;
+  color: #374151;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-sidebar="menu-button"][data-active="true"] .nav-label {
+  color: #111827;
+}
+
+.db-label-text {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  color: #6b7280;
+  letter-spacing: 0.01em;
+}
